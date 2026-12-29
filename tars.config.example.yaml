@@ -29,8 +29,8 @@ lanes:
   claude:                                  # lane:claude, Claude Code
     enabled: true
     default_model: claude-opus-5-6         # used when the plan names no model
-    high_volume_model: claude-sonnet-5-5   # the planner picks this for routine, repetitive work
-    allowed_models: [claude-opus-5-6, claude-sonnet-5-5, claude-fable-5-2]
+    high_volume_model: claude-sonnet-5-6   # the planner picks this for routine, repetitive work
+    allowed_models: [claude-opus-5-6, claude-sonnet-5-6, claude-fable-5-2]
     use_api_key: false                     # false: Claude Code's own login. true: ANTHROPIC_API_KEY, billed per token
     max_turns: 300
     timeout_min: 180
@@ -79,7 +79,7 @@ memory:
     path: docs/learnings                   # a folder inside each repo, or an absolute path such as ~/notes/project
     max_bytes: 20000
   mcp:                                     # gives the planner read-only lookups; set OPTIONAL_MEMORY_MCP_URL in .env
-    name: memory                           # any MCP notes store works
+    name: memory                           # works with any MCP notes server, for example Cloud Brain (https://cloud-brain.mybusinessgenie.ai)
     allowed_tools: []                      # list read tools only, for example [search_notes, read_note]
 
 # ── Housekeeping ─────────────────────────────────────────────────────────────

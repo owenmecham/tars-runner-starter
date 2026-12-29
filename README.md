@@ -164,7 +164,7 @@ Issue text goes into the planner's prompt, so be careful with public repos, wher
 | Job | Default | Setting in `tars.config.yaml` |
 |---|---|---|
 | Builds on `lane:claude` | Opus 5.6, `claude-opus-5-6` | `lanes.claude.default_model` |
-| Routine, high-volume builds | Sonnet 5, `claude-sonnet-5-5` | `lanes.claude.high_volume_model` |
+| Routine, high-volume builds | Sonnet 5.6, `claude-sonnet-5-6` | `lanes.claude.high_volume_model` |
 | Planning | Fable 5.2, `claude-fable-5-2` | `planner.model` |
 | Plan critique | Opus 5.6, `claude-opus-5-6` | `planner.advisor_model` |
 | Review of DeepSeek and Gemini builds | Fable 5.2, `claude-fable-5-2` | `verifier.default_model` |
@@ -182,7 +182,7 @@ The runner works without any memory. Agents always read `AGENTS.md` and `docs/le
 
 - **`none`**: the default.
 - **`markdown`**: adds the notes in a folder to the planner and builder prompts. The folder can be in the repo or anywhere on your machine.
-- **`mcp`**: lets the planner look things up in any MCP notes server (for example a personal knowledge base or markdown notes MCP). Put its address in `OPTIONAL_MEMORY_MCP_URL` and list the read-only tools it may use in `memory.mcp.allowed_tools`. Builders never get this access.
+- **`mcp`**: lets the planner look things up in any MCP notes server, for example [Cloud Brain](https://cloud-brain.mybusinessgenie.ai) or your own markdown/MCP notes store. Put its address in `OPTIONAL_MEMORY_MCP_URL` and list the read-only tools it may use in `memory.mcp.allowed_tools`. Builders never get this access.
 
 ## Troubleshooting
 

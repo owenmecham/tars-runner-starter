@@ -3615,7 +3615,7 @@ selftest_guard() { # proves the guards refuse what they should. GH_BIN is replac
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/tars-selftest.XXXXXX") || return 1
   printf '#!/bin/sh\nexit 0\n' > "$tmp/gh"; chmod 755 "$tmp/gh"; GH_BIN="$tmp/gh"
   # the guards are tested against the shipped defaults, whatever your own config says
-  printf 'dry_run: true\nauto_merge: false\nprod_deploy: false\nowner_github_login: selftest-owner\nlanes: {claude: {enabled: true, allowed_models: [claude-opus-5-6, claude-sonnet-5-5, claude-fable-5-2]}, mac-agy: {enabled: true}, deepseek: {enabled: true}}\n' > "$tmp/off.yaml"
+  printf 'dry_run: true\nauto_merge: false\nprod_deploy: false\nowner_github_login: selftest-owner\nlanes: {claude: {enabled: true, allowed_models: [claude-opus-5-6, claude-sonnet-5-6, claude-fable-5-2]}, mac-agy: {enabled: true}, deepseek: {enabled: true}}\n' > "$tmp/off.yaml"
   sed 's/auto_merge: false/auto_merge: true/' "$tmp/off.yaml" > "$tmp/on.yaml"
   CFG="$tmp/off.yaml"
   t() { local want=$1 label=$2; shift 2; "$@" >/dev/null 2>&1; rc=$?; expect_rc "$want" "$rc" "$label" || fails=1; }
@@ -3676,8 +3676,8 @@ CMDS
     ( ulimit -t 5; PATH="$s:$tmp/real:/usr/bin:/bin"; command git status ) 2>/dev/null | grep -qx reached; rc=$?
     expect_rc 0 "$rc" "builder shim finds the real git from ${s#"$tmp"/}" || fails=1
   done
-  for s in "claude-opus-5-6=claude-opus-5-6" "opus=claude-opus-5-6" "Opus 5.6=claude-opus-5-6" "Claude Sonnet 5.5=claude-sonnet-5-5" \
-           "anthropic/claude-sonnet-5.5=claude-sonnet-5-5" "fable=claude-fable-5-2" "claude-opus-4-1=" "gemini-4-neon-high=" "="; do
+  for s in "claude-opus-5-6=claude-opus-5-6" "opus=claude-opus-5-6" "Opus 5.6=claude-opus-5-6" "Claude Sonnet 5.6=claude-sonnet-5-6" \
+           "anthropic/claude-sonnet-5.6=claude-sonnet-5-6" "fable=claude-fable-5-2" "claude-opus-4-1=" "gemini-4-neon-high=" "="; do
     c=$(claude_model "${s%%=*}" || true)
     if [ "$c" = "${s#*=}" ]; then echo "ok: model '${s%%=*}' -> '${c:-rejected}'"; else echo "FAIL: model '${s%%=*}' -> '$c' (want '${s#*=}')"; fails=1; fi
   done
