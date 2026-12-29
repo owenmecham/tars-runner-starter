@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""A stateful fake `gh` for live-mock-test.sh. State lives in $HOME/gh-state.json; PR data comes from a local bare repo.
+Every call is appended to $HOME/gh.log. A merge is recorded as MERGE; a call it doesn't know is recorded as UNKNOWN."""
+import fcntl, json, os, subprocess, sys
+
+HOME = os.environ["HOME"]
+REPO, OWNER, REMOTE = "your-org/example-web-app", "test-owner", HOME + "/remote.git"
+A = sys.argv[1:]
+
+
+def note(line):
+    with open(HOME + "/gh.log", "a") as f:
+        f.write(" ".join(line.split()) + "\n")
+
+
+def fail(kind):
+    note(kind + " " + " ".join(A))
+    sys.exit(f"live-mock-gh: {kind}: {' '.join(A)[:200]}")
+
+
+def opt(*names):
+    return next((A[i + 1] for i, a in enumerate(A[:-1]) if a in names), None)
+
+
+def out(value):
+    text = value if isinstance(value, str) else json.dumps(value)
+    query = opt("--jq", "-q")
+    if query:
+        r = subprocess.run(["jq", "-r", query], input=text, text=True, capture_output=True)
+        sys.stdout.write(r.stdout)
+        sys.stderr.write(r.stderr)
+        sys.exit(r.returncode)
+    print(text)
+    sys.exit(0)
+
+
+def git(*args):
+    return subprocess.run(["git", "--git-dir", REMOTE, *args], text=True, capture_output=True).stdout
+
+
+def body():
+    f = opt("--body-file", "-F")
+    return open(f).read() if f and f != "-" else sys.stdin.read() if f else opt("--body", "-b") or ""
+
+
+def labels(item):
+    return [{"name": n} for n in item["labels"]]
+
+
+def edit_labels(item):
+    for i, a in enumerate(A[:-1]):
+        names = A[i + 1].split(",")
+        if a == "--add-label":
+            item["labels"] += [n for n in names if n not in item["labels"]]
+        if a == "--remove-label":
+            item["labels"] = [n for n in item["labels"] if n not in names]
+
+
+def issue_view(n, i):
+    return {"number": n, "title": i["title"], "body": i["body"], "state": "OPEN", "labels": labels(i), "author": {"login": OWNER},
+            "url": f"https://github.com/{REPO}/issues/{n}", "createdAt": i["created"], "updatedAt": i["created"], "comments": []}
+
+
+def pr_view(n, p):
+    stat = [l.split("\t") for l in git("diff", "--numstat", f"main...{p['head']}").splitlines()]
+    return {"number": n, "title": p["title"], "state": "OPEN", "isDraft": p["draft"], "labels": labels(p), "author": {"login": OWNER},
+            "headRefName": p["head"], "headRefOid": git("rev-parse", p["head"]).strip(), "baseRefName": "main", "reviewDecision": "",
+            "url": f"https://github.com/{REPO}/pull/{n}", "additions": sum(int(s[0]) for s in stat), "deletions": sum(int(s[1]) for s in stat),
+            "files": [{"path": s[2]} for s in stat], "statusCheckRollup": [], "createdAt": "2026-01-02T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z"}
+
+
+def api(state):
+    path = next((a.lstrip("/") for a in A[1:] if a.lstrip("/").startswith("repos/") or a == "graphql"), "")
+    if path == "graphql":
+        out({"data": {"repository": {"pullRequest": {"reviewThreads": {"nodes": []}}}}})
+    if any(a in ("-X", "-f", "-F", "--method", "--input") for a in A):
+        fail("UNKNOWN")
+    path = path.replace(f"repos/{REPO}/", "").split("?")[0]
+    parts = path.split("/")
+    if path == "contents/pipeline.config.yml":
+        out(git("show", "main:pipeline.config.yml"))
+    if parts[0] == "contents":
+        out([])
+    if parts[0] == "compare":
+        base, head = parts[1].split("...")
+        out({"behind_by": int(git("rev-list", "--count", f"{head}..{base}").strip() or 0)})
+    if parts[0] == "issues" and len(parts) == 3:
+        item = state["issues"].get(parts[1]) or state["prs"].get(parts[1])
+        if parts[2] == "events":
+            out(item.get("events", []))
+        if parts[2] == "comments":
+            out(item["comments"])
+    fail("UNKNOWN")
+
+
+def main(state):
+    verb = " ".join(A[:2])
+    target = A[2] if len(A) > 2 else ""
+    if verb == "auth status":
+        sys.exit(0)
+    if verb == "variable get":
+        sys.exit(1)
+    if verb == "repo view":
+        out({"defaultBranchRef": {"name": "main"}})
+    if A[0] == "api":
+        api(state)
+    if verb in ("issue list", "pr list"):
+        table, view = (state["issues"], issue_view) if A[0] == "issue" else (state["prs"], pr_view)
+        want, head = opt("--label", "-l"), opt("--head")
+        if opt("--state") == "merged":
+            out([])
+        out([view(int(n), x) for n, x in table.items() if (not want or want in x["labels"]) and (not head or x.get("head") == head)])
+    if verb == "issue view":
+        out(issue_view(int(target), state["issues"][target]))
+    if verb == "pr view":
+        out(pr_view(int(target), state["prs"][target]))
+    if verb == "pr diff":
+        print(git("diff", f"main...{state['prs'][target]['head']}"))
+        sys.exit(0)
+    if verb == "pr checks":
+        out([{"name": "ci", "bucket": "pass"}])
+    if verb == "label list":
+        out([])
+    if verb == "label create":
+        return
+    if verb == "pr merge":
+        fail("MERGE")
+    if verb == "pr create":
+        n = str(100 + len(state["prs"]))
+        state["prs"][n] = {"title": opt("--title", "-t") or "", "head": opt("--head", "-H"), "draft": "--draft" in A, "labels": [], "comments": []}
+        print(f"https://github.com/{REPO}/pull/{n}")
+        return
+    if A[0] in ("issue", "pr") and A[1] in ("edit", "comment", "ready"):
+        item = state[A[0] + "s"][target]
+        if A[1] == "edit":
+            edit_labels(item)
+        if A[1] == "comment":
+            item["comments"].append({"id": 1000 + len(item["comments"]), "user": {"login": OWNER}, "body": body(),
+                                     "created_at": "2026-01-03T00:00:00Z", "updated_at": "2026-01-03T00:00:00Z"})
+        if A[1] == "ready":
+            item["draft"] = False
+        return
+    fail("UNKNOWN")
+
+
+note(" ".join(A)[:400])
+with open(HOME + "/gh-state.json", "r+") as fh:   # locked: the poll and its background job call this at the same time
+    fcntl.flock(fh, fcntl.LOCK_EX)
+    data = json.load(fh)
+    main(data)
+    fh.seek(0)
+    json.dump(data, fh, indent=1)
+    fh.truncate()

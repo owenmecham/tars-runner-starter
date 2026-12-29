@@ -1,0 +1,24 @@
+# your settings and secrets
+tars.config.yaml
+runner.yml
+.env
+secrets/
+
+# runtime files, when TARS_HOME is this folder
+ARMED
+/PAUSE
+/STOP
+logs/
+runs/
+state/
+shims/
+/toolchains/
+wt/
+/repos/
+/plan-repos/
+backups/
+
+# local clutter
+.DS_Store
+__pycache__/
+*.pyc

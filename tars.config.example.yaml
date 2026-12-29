@@ -1,0 +1,103 @@
+# TARS Runner config. Copy it to tars.config.yaml (install.sh does this for you) and edit.
+# Lookup order: $TARS_CONFIG, ./tars.config.yaml, ./runner.yml, then the same two names in $TARS_HOME.
+# Every key below is read by the code. Rarely needed ones are in docs/advanced.md.
+
+# ── Safety switches ──────────────────────────────────────────────────────────
+dry_run: true        # read GitHub and log what would be built. Live mode needs false here AND a file named ARMED in TARS_HOME
+auto_merge: false    # false: a human merges every PR. Read docs/advanced.md before you change this
+prod_deploy: false   # false: the runner never deploys to production. See docs/advanced.md
+
+# ── People ───────────────────────────────────────────────────────────────────
+owner_github_login: "your-github-username"     # you; the runner refuses to go live until this is set
+allowed_approvers: ["your-github-username"]    # only a plan:approved or plan:needed label added by one of these logins counts
+# runner_github_login: "your-bot-account"      # the login `gh` runs as, when it isn't yours
+# planner_logins: ["your-github-username"]     # whose plan comments count; default: runner_github_login
+
+# ── Repos ────────────────────────────────────────────────────────────────────
+# Each repo also needs a pipeline.config.yml on its default branch (template: pipeline.config.example.yml)
+# and the runner's labels (bin/tars-labels.sh owner/repo --apply).
+repos:
+  - your-org/example-web-app
+  - your-org/example-mobile-app
+
+max_parallel_jobs: 2     # builds at once on this machine
+max_jobs_per_repo: 1     # builds at once in one repo; plans that touch the same paths still take turns
+
+# ── Lanes: who builds ────────────────────────────────────────────────────────
+# An issue's lane:* label picks the builder. Enable only the CLIs you have installed and logged in to.
+lanes:
+  claude:                                  # lane:claude, Claude Code
+    enabled: true
+    default_model: claude-opus-5-6         # used when the plan names no model
+    high_volume_model: claude-sonnet-5-5   # the planner picks this for routine, repetitive work
+    allowed_models: [claude-opus-5-6, claude-sonnet-5-5, claude-fable-5-2]
+    use_api_key: false                     # false: Claude Code's own login. true: ANTHROPIC_API_KEY, billed per token
+    max_turns: 300
+    timeout_min: 180
+    # repo_write_paths:                    # extra folders this lane may edit, per repo
+    #   your-org/example-web-app: ["functions/**"]
+
+  mac-agy:                                 # lane:mac-agy, Antigravity
+    enabled: true                          # also reviews what Claude builds, so lane:claude needs it installed
+    default_model: gemini-4-neon-high
+    effort: medium
+    allow_api_billing: false               # false: refuse to run when agy is set up to bill an API
+
+  deepseek:                                # lane:deepseek, DeepSeek through OpenCode
+    enabled: true
+    model: deepseek/deepseek-flash
+    escalate_model: deepseek/deepseek-v4-pro   # for plans marked `size: large`, or after a failed build
+    keychain_service: tars-deepseek        # macOS Keychain item with the key; elsewhere set DEEPSEEK_API_KEY
+    fallback_lane: none                    # none, or mac-agy to move work there when DeepSeek can't run
+
+# ── Planner: plan:needed -> a plan for you to approve ────────────────────────
+planner:
+  enabled: false                           # true lets it post plans once the runner is live
+  model: claude-fable-5-2
+  advisor_model: claude-opus-5-6           # critiques risky, large or low-confidence plans
+  max_new_per_cycle: 2
+  timeout_min: 30
+
+# ── Reviewer: always a different model family from the builder ───────────────
+verifier:
+  for_anthropic_builder: gemini-4-neon-high   # reviews Claude's work
+  default_model: claude-fable-5-2             # reviews DeepSeek's and Gemini's work
+  risk_review_model: claude-fable-5-2         # extra adversarial review for plans that list a risk; "" turns it off
+  max_turns: 100
+
+# model_deny_regex: "(?i)some-model"       # never use a matching model, anywhere
+
+fix_loop:
+  default_passes: 2                        # build + 1 fix pass, then it stops and labels needs-owner
+  hard_ceiling: 5                          # more passes, only while each one improves; the code caps this at 5
+  job_timeout_min: 240
+
+# ── Memory (optional) ────────────────────────────────────────────────────────
+memory:
+  provider: none                           # none | markdown | mcp
+  markdown:                                # adds your notes to the planner and builder prompts
+    path: docs/learnings                   # a folder inside each repo, or an absolute path such as ~/notes/project
+    max_bytes: 20000
+  mcp:                                     # gives the planner read-only lookups; set OPTIONAL_MEMORY_MCP_URL in .env
+    name: memory                           # any MCP notes store works
+    allowed_tools: []                      # list read tools only, for example [search_notes, read_note]
+
+# ── Housekeeping ─────────────────────────────────────────────────────────────
+poll_interval_sec: 120                     # --loop only; launchd and cron use their own interval
+retention_days: 30                         # delete logs and run folders after this many days
+extra_path: []                             # folders to add to the agents' PATH, for example [~/fvm/default/bin]
+
+stall:                                     # hours without progress before tars-stall.sh reports an item
+  needed_hours: 2
+  planned_hours: 3
+  building_hours: 4
+  verifying_hours: 2
+  pr_hours: 3
+  owner_hours: 24                          # anything waiting on you
+  queue_min: 60                            # minutes with work waiting and nothing running
+  repeat_hours: 3
+
+board:                                     # tars-board.sh --sync mirrors runner items to a GitHub Project
+  enabled: false
+  owner: "your-github-username"
+  project: 1                               # the number in the project's URL

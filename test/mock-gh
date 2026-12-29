@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# A fake `gh` for the tests: one repo, two issues, read-only. Every call is appended to $MOCK_GH_LOG.
+# Anything that isn't a known read is recorded as WRITE and fails, so a test can prove nothing was written.
+set -u
+R=your-org/example-web-app
+OWNER=your-github-username
+printf '%s\n' "$(printf '%s ' "$@" | tr '\n' ' ')" >> "$MOCK_GH_LOG"
+
+filter="" args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do case "${args[i]}" in --jq|-q) filter="${args[i+1]:-}" ;; esac; done
+out() { if [ -n "$filter" ]; then jq -r "$filter"; else cat; fi; }
+unexpected() { echo "UNKNOWN $*" >> "$MOCK_GH_LOG"; echo "mock-gh: not mocked: $*" >&2; exit 1; }
+write() { echo "WRITE $*" >> "$MOCK_GH_LOG"; echo "mock-gh: refused a write: $*" >&2; exit 1; }
+
+approved='{"number":7,"title":"Show the last sync time","body":"Add it to the footer.","state":"OPEN","url":"https://github.com/'$R'/issues/7","createdAt":"2026-01-01T09:00:00Z","updatedAt":"2026-01-01T11:00:00Z","author":{"login":"'$OWNER'"},"labels":[{"name":"plan:approved"},{"name":"lane:claude"}],"comments":[]}'
+needed='{"number":8,"title":"Add a dark theme","body":"Follow the system setting.","state":"OPEN","url":"https://github.com/'$R'/issues/8","createdAt":"2026-01-01T09:00:00Z","updatedAt":"2026-01-01T11:00:00Z","author":{"login":"'$OWNER'"},"labels":[{"name":"plan:needed"}],"comments":[]}'
+issue() { case "$1" in 7) printf '%s' "$approved" ;; 8) printf '%s' "$needed" ;; *) return 1 ;; esac; }
+
+case "${1:-} ${2:-}" in
+  "auth status") exit 0 ;;
+  "variable get") exit 1 ;;                      # PIPELINE_ENABLED isn't set
+  "repo view") echo '{"defaultBranchRef":{"name":"main"}}' | out ;;
+  "issue view") issue "${3:-}" | out ;;
+  "issue list")
+    label=""; for ((i = 0; i < ${#args[@]}; i++)); do case "${args[i]}" in --label|-l) label="${args[i+1]:-}" ;; esac; done
+    printf '[%s,%s]' "$approved" "$needed" | jq -c --arg l "$label" 'if $l == "" then . else map(select(any(.labels[]; .name == $l))) end' | out ;;
+  "pr list"|"label list") echo '[]' | out ;;
+  "api "*)
+    path="" prev=""
+    for a in "${@:2}"; do
+      case "$prev" in -X|--method) [ "$a" = GET ] || write "$@" ;; esac
+      case "$a" in -f*|-F*|--field*|--raw-field*|--input*|-XP*|-XD*|--method=[!G]*) write "$@" ;; repos/*|/repos/*|user) path="${a#/}" ;; esac
+      prev="$a"
+    done
+    case "$path" in
+      "repos/$R/contents/pipeline.config.yml"*) cat "$(dirname "$0")/../pipeline.config.example.yml" ;;
+      "repos/$R/contents/"*) echo '[]' | out ;;
+      "repos/$R/issues/7/events"*)
+        echo '[{"event":"labeled","label":{"name":"plan:approved"},"actor":{"login":"'"${MOCK_APPROVER:-$OWNER}"'"},"created_at":"2026-01-01T11:00:00Z"}]' | out ;;
+      "repos/$R/issues/8/events"*)
+        echo '[{"event":"labeled","label":{"name":"plan:needed"},"actor":{"login":"'"${MOCK_APPROVER:-$OWNER}"'"},"created_at":"2026-01-01T11:00:00Z"}]' | out ;;
+      "repos/$R/issues/7/comments"*)
+        jq -n --arg u "$OWNER" --arg upd "${MOCK_PLAN_UPDATED:-2026-01-01T10:00:00Z}" '[{id:1, user:{login:$u}, created_at:"2026-01-01T10:00:00Z", updated_at:$upd,
+          body:"<!-- tars-plan v1 -->\nShow the sync time.\n\n```yaml\nbuilder: {model: claude-opus-5-6}\nsize: small\nrisk: []\ntouches: [src/footer.ts]\n```"}]' | out ;;
+      "repos/$R/issues/"*"/comments"*) echo '[]' | out ;;
+      *) unexpected "$@" ;;
+    esac ;;
+  "repo "*|"issue "*|"pr "*|"label "*|"variable "*|"workflow "*|"release "*|"secret "*) write "$@" ;;
+  *) unexpected "$@" ;;
+esac

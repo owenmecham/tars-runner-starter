@@ -1,0 +1,84 @@
+# Per-repo settings for TARS Runner. Save this as pipeline.config.yml on the default branch of each repo you list in
+# tars.config.yaml. The runner skips a repo without it. It reads the default branch, so a PR can't change its own rules.
+
+project:
+  enabled: true          # false: the runner ignores this repo
+  type: web              # web, flutter or other
+  tier: standard         # personal lets small changes qualify for automerge.allowed_classes: [personal]
+  merge_deploys_to_prod: false   # true if merging the default branch ships to production
+
+# The runner runs these itself, in this order, before a review and before any push. Leave a command empty to skip it.
+# At least one must run, or the PR is reported as unverified.
+commands:
+  install: "npm ci"
+  test: "npm test"
+  typecheck: "npm run typecheck"
+  build: "npm run build"
+  # app_install, app_test, app_build and e2e are also supported (docs/advanced.md)
+
+# What a builder may do in this repo.
+builder_permissions:
+  # lane:deepseek may run only these, and lane:mac-agy is told to stay within them. Plain text also allows extra
+  # arguments; use regex: for more. lane:claude has its own fixed list in bin/tars-runner.sh.
+  commands:
+    - git status
+    - git diff
+    - git add
+    - git commit
+    - git log
+    - npm test
+    - npm run build
+    - npm run typecheck
+    - "regex:^npx vitest run( .*)?$"
+  packages: true         # allow npm, pnpm and yarn add, update and remove
+  webfetch: false        # true, false, or a list of URL patterns
+  # lane:deepseek may edit only these. lane:claude has a built-in list; add to it with lanes.claude.repo_write_paths.
+  write_paths:
+    - src/
+    - tests/
+    - docs/
+    - package.json
+    - package-lock.json
+  # No lane may change these. The runner checks the finished diff and pushes nothing if one of them changed.
+  denied_paths:
+    - ".env*"
+    - "**/.env*"
+    - ".dev.vars*"
+    - "**/.dev.vars*"
+    - ".github/**"
+    - "pipeline.config.yml"
+    - "wrangler.toml"
+    - "wrangler.jsonc"
+    - "fly.toml"
+    - "firebase.json"
+    - "vercel.json"
+    - "netlify.toml"
+
+limits:
+  build_timeout_min: 60
+  verify_timeout_min: 30
+  max_rework_cycles: 2       # more fix passes than this is flagged on the PR
+  # builder_passes: 2        # overrides fix_loop.default_passes for this repo
+
+# Matters only when the runner config has auto_merge: true. Leave it off until you trust the pipeline here.
+automerge:
+  mode: "off"                # "on" to allow it
+  allowed_classes: []        # docs, personal, other; prod is never auto-merged
+  max_changed_lines: 400
+  never_paths: ["**/auth/**", "**/payments/**"]
+
+change_classes:
+  docs:
+    paths: ["docs/**", "**/*.md"]
+    except: ["AGENTS.md"]
+  prod:
+    paths: ["infra/**"]      # always a human merge
+
+# Before and after screenshots for UI work (docs/advanced.md). Remove this block if the repo has no UI.
+# evidence:
+#   capture_command: "npm run evidence"
+#   viewports: [390, 1440]
+
+# lanes:
+#   builder:
+#     mac-agy: {model: gemini-4-neon-high, effort: medium}   # overrides the runner's default for this repo

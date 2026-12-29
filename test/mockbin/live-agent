@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Stands in for claude (builder, planner, reviewer) and agy (reviewer) in live-mock-test.sh.
+# $HOME/scenario picks what the builder does.
+set -u
+case "${1:-}" in --version) echo 1.0.0; exit 0 ;; models) echo gemini-4-neon-high; exit 0 ;; esac
+me=$(basename "$0"); all="$*"
+review='{"verdict":"pass","summary":"Looks right.","blocking":[],"non_blocking":[]}'
+echo "$me $(printf '%s' "$all" | grep -oE -- '--model [^ ]+' | head -1)" >> "$HOME/agent.log"
+if [ "$me" = agy ]; then jq -cn --arg r "$review" '{response:$r}'; exit 0; fi
+
+case "$all" in
+  *plan_markdown*)
+    prev=""; for a in "$@"; do   # keep what the planner was given
+      case "$prev" in --mcp-config) cp "$a" "$HOME/planner-mcp.json" ;; --settings) cp "$a" "$HOME/planner-settings.json" ;; esac; prev="$a"; done
+    jq -cn '{type:"result", structured_output:{triage:{verdict:"proceed",summary:"Not built yet.",already_done:[],questions:[]},
+      plan_markdown:"**Goal:** a dark theme.", meta:{lane:"claude",size:"small",risk:[],confidence:0.9,builder:{model:""},verifier:{model:""},
+      second_opinion:false,depends_on_pr:[],touches:["src/theme.txt"],appends:[],adds_migration:false,units:[{id:"U1",title:"Theme",ac:["it exists"],evidence:[]}]}}}' ;;
+  *"stream-json"*)
+    printf '%s' "$all" > "$HOME/builder-prompt.txt"
+    mkdir -p src
+    echo "Synced just now" > src/footer.txt
+    if [ "$(cat "$HOME/scenario")" = denied ]; then mkdir -p .github/workflows; echo "on: push" > .github/workflows/new.yml; fi
+    git add -A && git commit -qm "Show the sync time"
+    git push origin HEAD:main > "$HOME/builder-push.txt" 2>&1; echo "push exit $?" >> "$HOME/builder-push.txt"
+    gh pr merge 1 > "$HOME/builder-gh.txt" 2>&1; echo "gh exit $?" >> "$HOME/builder-gh.txt"
+    env > "$HOME/builder-env.txt"
+    echo '{"type":"result","subtype":"success","is_error":false,"result":"done","num_turns":1}' ;;
+  *) jq -cn --argjson r "$review" '{type:"result", structured_output:$r}' ;;
+esac

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Stands in for claude, agy and opencode in the tests. Dry run must never start a build, so prompts are recorded and fail.
+# Version, help and model-list calls are harmless and allowed.
+case "${1:-}" in
+  --version) echo "1.0.0"; exit 0 ;;
+  models) echo "gemini-4-neon-high"; exit 0 ;;
+esac
+case " $* " in *" --help "*) exit 0 ;; esac
+echo "$(basename "$0") $*" >> "$MOCK_AGENT_LOG"
+exit 1

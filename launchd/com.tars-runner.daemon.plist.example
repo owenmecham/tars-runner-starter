@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- TARS Runner: one poll cycle every 120 seconds.
+     install.sh replaces __HOME__ and __TARS_HOME__ and writes the result to ~/Library/LaunchAgents.
+     launchd never starts a second copy while one is still running. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.tars-runner.daemon</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/env</string>
+    <string>bash</string>
+    <string>__TARS_HOME__/bin/tars-runner.sh</string>
+    <string>--once</string>
+  </array>
+  <key>StartInterval</key><integer>120</integer>
+  <key>RunAtLoad</key><true/>
+  <key>LimitLoadToSessionType</key><string>Aqua</string>   <!-- GUI session, so the agent CLIs can read their Keychain logins -->
+  <key>ProcessType</key><string>Standard</string>           <!-- not Background: no CPU throttling -->
+  <key>AbandonProcessGroup</key><true/>                      <!-- build jobs outlive the poll cycle that started them -->
+  <key>WorkingDirectory</key><string>__TARS_HOME__</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:__HOME__/.local/bin:__HOME__/.opencode/bin</string>
+    <key>LANG</key><string>en_US.UTF-8</string>
+    <key>TARS_HOME</key><string>__TARS_HOME__</string>
+    <key>TARS_CONFIG</key><string>__TARS_HOME__/tars.config.yaml</string>
+  </dict>
+  <key>StandardOutPath</key><string>__TARS_HOME__/logs/daemon.out.log</string>
+  <key>StandardErrorPath</key><string>__TARS_HOME__/logs/daemon.err.log</string>
+</dict>
+</plist>
